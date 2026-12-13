@@ -1,381 +1,98 @@
 # Marketplace API
 
-A learning REST API for a marketplace built with **Spring Boot + MyBatis + PostgreSQL**.
+[![CI](https://github.com/Awvyyy/marketplaceAPI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Awvyyy/marketplaceAPI/actions/workflows/ci.yml) · [MIT License](LICENSE)
 
-The project implements a basic marketplace flow:
-- user registration and login
-- viewing users, products, and orders
-- creating products
-- creating orders
-- updating order status
-- request validation
-- global error handling
-- password hashing with BCrypt
+A Java 17 REST API for listing products and processing orders. Built with Spring Boot 4, MyBatis and PostgreSQL. The project explores how stock, payments and seller fees change as an order moves from purchase to pickup.
 
-## Tech Stack
+[Quick start](#quick-start) · [Try an order](#try-an-order) · [Endpoints](#endpoints) · [Tests](#tests)
 
-- Java 17
-- Spring Boot
-- Spring Web
-- Spring Security
-- Spring Validation
-- MyBatis
-- PostgreSQL
-- Gradle
+## Order lifecycle
 
----
+`ORDERED` → `SHIPPED` → `READY_TO_CLAIM` → `COMPLETED`
 
-## Architecture
+| Step | What changes |
+| --- | --- |
+| List a product | Sellers with fewer than two sales pay a deposit equal to the unit price. Other sellers list for free. |
+| Place an order | [OrderService](src/main/java/com/example/demo/service/OrderService.java) checks the buyer, stock and funds. It debits the buyer, reduces stock and inserts the order in one transaction. |
+| Ship and prepare for pickup | Each update advances exactly one step. Skipping a step returns HTTP 400. |
+| Complete the order | The seller receives the order total and gains one sale. Any outstanding listing deposit is refunded and marked as returned. |
 
-The project is split into layers:
+For example, a new seller lists three keyboards at €95 each. Listing costs €95. When a buyer purchases two, the API charges €190 and leaves one keyboard in stock. Completing that order credits the seller €285, including the €95 deposit.
 
-- `controller` — HTTP endpoints
-- `service` — business logic
-- `mapper` — database access through MyBatis
-- `model` — internal domain models
-- `dto` — API request/response objects
-- `exceptions` — custom exceptions and global exception handler
-- `config` — security and infrastructure configuration
+## Quick start
 
----
+> [!WARNING]
+> Use a dedicated, disposable database. On startup, [data.sql](src/main/resources/data.sql) clears the orders, products and users tables, resets their IDs and loads sample data. The Spring context test also runs this initialization.
 
-## Core Business Rules
+Install JDK 17 and Docker. From the repository root, start a local PostgreSQL instance using the demo values in [application.properties](src/main/resources/application.properties).
 
-### A user can buy a product only if:
-- the product exists
-- there is enough stock
-- the buyer has enough balance
-- the buyer is not trying to buy their own product
+```sh
+docker run --name marketplace-postgres -d -p 127.0.0.1:5432:5432 -e POSTGRES_DB=marketplace_db -e POSTGRES_USER=marketplace_user -e POSTGRES_PASSWORD=marketplace_pass postgres:17-alpine
+docker exec marketplace-postgres pg_isready -U marketplace_user -d marketplace_db
+```
 
-### When an order is created:
-- the buyer's balance is reduced
-- the product stock is reduced
-- a new order record is created
+Once PostgreSQL accepts connections, run `sh gradlew bootRun` or `.\gradlew.bat bootRun` in PowerShell. Open [the product catalog](http://localhost:8080/products).
 
-### Order statuses:
-- `ORDERED`
-- `SHIPPED`
-- `READY_TO_CLAIM`
-- `COMPLETED`
+[The schema](src/main/resources/schema.sql) defines users, products and orders. The seed script uses PostgreSQL's `pgcrypto` extension for sample password hashes.
 
-Allowed transitions:
-- `ORDERED -> SHIPPED`
-- `SHIPPED -> READY_TO_CLAIM`
-- `READY_TO_CLAIM -> COMPLETED`
+## Try an order
 
-### When an order becomes `COMPLETED`:
-- the seller receives the order amount
-- the seller's `sales` value is increased
+With freshly seeded data, buyer 2 can buy one unit of product 1 from seller 1. In a second PowerShell terminal, run the following commands.
 
-### Product creation:
-- the seller must exist
-- the price must be greater than 0
-- stock cannot be negative
-- if the seller has fewer than 2 sales, the product price is deducted from the seller's balance
-- if the seller has 2 or more sales, the product is created without balance deduction
+```powershell
+$api = 'http://localhost:8080'
+$body = @{ buyerId = 2; productId = 1; destination = 'EE'; amount = 1 } | ConvertTo-Json
+$order = Invoke-RestMethod "$api/orders" -Method Post -ContentType 'application/json' -Body $body
+$order
 
----
-
-## Security
-
-- user passwords are stored as hashes using `BCryptPasswordEncoder`
-- login checks passwords through `PasswordEncoder.matches(...)`
-- Spring Security's default HTML login form is disabled
-- API endpoints are open for simpler development and testing
-
----
-
-## Validation
-
-Request DTOs use `jakarta.validation` annotations such as:
-- `@NotBlank`
-- `@NotNull`
-- `@Positive`
-- `@PositiveOrZero`
-
-Validation errors are returned as `400 Bad Request`.
-
----
-
-## Error Handling
-
-The project uses custom exceptions:
-- `BadRequestException`
-- `NotFoundException`
-- `ConflictException`
-
-A global `@ControllerAdvice` returns structured JSON error responses.
-
-Example:
-
-```json
-{
-  "timestamp": "2026-04-26T00:50:37.878Z",
-  "status": 400,
-  "error": "Bad Request",
-  "message": "amount: must be greater than 0",
-  "path": "/orders"
+foreach ($state in 'SHIPPED', 'READY_TO_CLAIM', 'COMPLETED') {
+    $change = @{ status = $state } | ConvertTo-Json
+    Invoke-RestMethod "$api/orders/$($order.id)/status" -Method Patch -ContentType 'application/json' -Body $change
 }
 ```
 
----
+Check `GET /products/1` for the remaining stock and `GET /users/1` for the seller’s balance and sales count.
 
-## Database Structure
+## Endpoints
 
-### `users`
-- `id`
-- `name`
-- `password_hash`
-- `balance`
-- `country`
-- `created_at`
-- `sales`
+| Resource | Read | Write |
+| --- | --- | --- |
+| Accounts | `GET /users`, `GET /users/{id}` | `POST /auth/registration`, `POST /auth/login` |
+| Products | `GET /products`, `GET /products/{id}`, `GET /users/{id}/products` | `POST /products` |
+| Orders | `GET /orders`, `GET /orders/{id}`, `GET /users/{id}/orders` | `POST /orders`, `PATCH /orders/{id}/status` |
 
-### `products`
-- `id`
-- `seller_id`
-- `title`
-- `description`
-- `price`
-- `stock`
-- `created_at`
+<details>
+<summary>Example JSON requests</summary>
 
-### `orders`
-- `id`
-- `buyer_id`
-- `seller_id`
-- `product_id`
-- `order_price`
-- `destination`
-- `status`
-- `amount`
-- `created_at`
-- `updated_at`
+Register an account with `POST /auth/registration`.
 
----
-
-## API Endpoints
-
-## Auth
-
-### `POST /auth/registration`
-Register a new user.
-
-Request:
 ```json
-{
-  "name": "alex",
-  "password": "alex123",
-  "country": "EE"
-}
+{"name":"alex","password":"demo-password","country":"EE"}
 ```
 
-Response:
+Sign in with a seeded account using `POST /auth/login`.
+
 ```json
-{
-  "id": 13,
-  "name": "alex",
-  "balance": 0,
-  "country": "EE",
-  "sales": 0
-}
+{"name":"michael","password":"michael123"}
 ```
 
-### `POST /auth/login`
-Login user.
+List a product with `POST /products`.
 
-Request:
 ```json
-{
-  "name": "michael",
-  "password": "michael123"
-}
+{"sellerId":1,"title":"Mechanical keyboard","description":"US layout","price":95.00,"stock":5}
 ```
 
----
+</details>
 
-## Users
+Passwords use BCrypt. [Spring Security](src/main/java/com/example/demo/config/SecurityConfig.java) permits anonymous access to the demo endpoints, including writes. Keep the application local.
 
-### `GET /users`
-Get all users.
+The [controllers](src/main/java/com/example/demo/controller) validate requests and return JSON errors. Expect HTTP 400 for invalid input or transitions, 404 for a missing record and 409 for conflicts such as insufficient stock, insufficient funds or buying your own listing.
 
-### `GET /users/{id}`
-Get user by id.
+## Tests
 
-### `GET /users/{id}/orders`
-Get all orders where the user is the buyer.
+With the disposable database running, use `sh gradlew check` or `.\gradlew.bat check`. [GitHub Actions](.github/workflows/ci.yml) runs the same checks against a fresh PostgreSQL 17 service.
 
-### `GET /users/{id}/products`
-Get all products owned by the user as seller.
-
----
-
-## Products
-
-### `GET /products`
-Get all products.
-
-### `GET /products/{id}`
-Get product by id.
-
-### `POST /products`
-Create a product.
-
-Request:
-```json
-{
-  "sellerId": 1,
-  "title": "Mechanical Keyboard",
-  "description": "RGB keyboard",
-  "price": 95.00,
-  "stock": 5
-}
-```
-
----
-
-## Orders
-
-### `GET /orders`
-Get all orders.
-
-### `GET /orders/{id}`
-Get order by id.
-
-### `POST /orders`
-Create an order.
-
-Request:
-```json
-{
-  "buyerId": 2,
-  "productId": 1,
-  "destination": "EE",
-  "amount": 1
-}
-```
-
-### `PATCH /orders/{id}/status`
-Update an order status.
-
-Request:
-```json
-{
-  "status": "SHIPPED"
-}
-```
-
----
-
-## Running the Project
-
-## 1. Start PostgreSQL with Docker
-
-For Windows `cmd`:
-
-```bat
-docker run --name marketplace-postgres -e POSTGRES_DB=marketplace_db -e POSTGRES_USER=marketplace_user -e POSTGRES_PASSWORD=marketplace_pass -p 5432:5432 -d postgres
-```
-
-Check that the container is running:
-
-```bat
-docker ps
-```
-
----
-
-## 2. Configure the database connection
-
-`src/main/resources/application.properties`:
-
-```properties
-spring.application.name=demo1
-spring.datasource.url=jdbc:postgresql://localhost:5432/marketplace_db
-spring.datasource.username=marketplace_user
-spring.datasource.password=marketplace_pass
-spring.datasource.driver-class-name=org.postgresql.Driver
-spring.sql.init.mode=always
-```
-
----
-
-## 3. Run the application
-
-With Gradle:
-
-```bash
-./gradlew bootRun
-```
-
-or run `Demo1Application` directly from IntelliJ IDEA.
-
----
-
-## Database Initialization
-
-On startup, the application uses:
-- `schema.sql`
-- `data.sql`
-
-`schema.sql` creates the tables.  
-`data.sql` fills the database with test users, products, and orders.
-
----
-
-## Test Users
-
-Example users from `data.sql`:
-
-- `michael / michael123`
-- `agatha / agatha123`
-- `oliver / oliver123`
-- `sophia / sophia123`
-- `liam / liam123`
-- `emma / emma123`
-
----
-
-## Error Examples
-
-### 400 Bad Request
-- invalid request body
-- missing required field
-- `amount <= 0`
-- invalid status transition
-
-### 404 Not Found
-- user not found
-- product not found
-- order not found
-
-### 409 Conflict
-- username already exists
-- insufficient balance
-- insufficient stock
-- attempt to buy your own product
-
----
-
-## Possible Next Improvements
-
-- unit and integration tests
-- Swagger / OpenAPI
-- JWT authentication
-- pagination and filtering
-- moving auth logic into a separate `AuthService`
-- stricter role-based security
-- Docker Compose for app and database
-- CI/CD
-
----
-
-## Project Status
-
-This is a learning project, but it already includes:
-- user, product, and order endpoints
-- marketplace business rules
-- request validation
-- centralized error handling
-- password hashing
-- transactional updates for balance and stock
+- [Order tests](src/test/java/com/example/demo/service/OrderServiceTest.java) cover stock, balances, status transitions and deposit refunds.
+- [Product tests](src/test/java/com/example/demo/service/ProductServiceTest.java) cover the seller’s listing fee.
+- [User tests](src/test/java/com/example/demo/service/UserServiceTest.java) cover account operations.
+- [Application startup](src/test/java/com/example/demo/Demo1ApplicationTests.java) checks that the Spring context loads with the database.
