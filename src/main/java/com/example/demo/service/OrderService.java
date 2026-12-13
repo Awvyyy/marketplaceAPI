@@ -54,12 +54,13 @@ public class OrderService {
             throw new BadRequestException("Amount must be greater than 0");
         }
 
-        User buyer = userMapper.getUserById(buyerId);
+        // Lock the account before the product. Hold both locks through the order insert.
+        User buyer = userMapper.lockById(buyerId);
         if (buyer == null) {
             throw new NotFoundException("Buyer not found");
         }
 
-        Product product = productMapper.findById(productId);
+        Product product = productMapper.lockById(productId);
         if (product == null) {
             throw new NotFoundException("Product not found");
         }
@@ -129,7 +130,7 @@ public class OrderService {
             throw new BadRequestException("Status cannot be null or empty");
         }
 
-        Order order = orderMapper.findById(id);
+        Order order = orderMapper.lockById(id);
         if (order == null) {
             throw new NotFoundException("Order not found");
         }
@@ -151,7 +152,7 @@ public class OrderService {
         }
 
         if ("COMPLETED".equals(newStatus)) {
-            User seller = userMapper.getUserById(order.getSellerId());
+            User seller = userMapper.lockById(order.getSellerId());
             if (seller == null) {
                 throw new NotFoundException("Seller not found");
             }
@@ -168,7 +169,7 @@ public class OrderService {
                 throw new ConflictException("Failed to update seller sales");
             }
 
-            Product product = productMapper.findById(order.getProductId());
+            Product product = productMapper.lockById(order.getProductId());
             if (product == null) {
                 throw new NotFoundException("Product not found");
             }

@@ -23,7 +23,7 @@ public interface ProductMapper {
     """)
     List<Product> findAll();
 
-    @Select("""
+    String BY_ID = """
         SELECT id,
                seller_id AS sellerId,
                title,
@@ -35,8 +35,13 @@ public interface ProductMapper {
                creation_fee_refunded AS creationFeeRefunded
         FROM products
         WHERE id = #{id}
-    """)
+    """;
+
+    @Select(BY_ID)
     Product findById(Long id);
+
+    @Select(BY_ID + " FOR NO KEY UPDATE")
+    Product lockById(Long id);
 
     @Insert("""
     INSERT INTO products (seller_id, title, description, price, stock, creation_fee, creation_fee_refunded)

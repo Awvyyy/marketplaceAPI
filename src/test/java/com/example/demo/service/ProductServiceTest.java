@@ -85,7 +85,7 @@ class ProductServiceTest {
         seller.setBalance(new BigDecimal("500.00"));
         seller.setSales(0);
 
-        when(userMapper.getUserById(1L)).thenReturn(seller);
+        when(userMapper.lockById(1L)).thenReturn(seller);
         when(userMapper.updateBalance(1L, new BigDecimal("400.00"))).thenReturn(1);
         when(productMapper.createProduct(any(Product.class))).thenAnswer(invocation -> {
             Product product = invocation.getArgument(0);
@@ -132,7 +132,7 @@ class ProductServiceTest {
         seller.setBalance(new BigDecimal("50.00"));
         seller.setSales(2);
 
-        when(userMapper.getUserById(1L)).thenReturn(seller);
+        when(userMapper.lockById(1L)).thenReturn(seller);
         when(productMapper.createProduct(any(Product.class))).thenAnswer(invocation -> {
             Product product = invocation.getArgument(0);
             product.setId(11L);
@@ -165,7 +165,7 @@ class ProductServiceTest {
 
     @Test
     void createProduct_userNotFound() {
-        when(userMapper.getUserById(1L)).thenReturn(null);
+        when(userMapper.lockById(1L)).thenReturn(null);
 
         NotFoundException ex = assertThrows(
                 NotFoundException.class,
@@ -198,7 +198,7 @@ class ProductServiceTest {
 
         assertEquals("Price cannot be null or 0", ex.getMessage());
 
-        verify(userMapper, never()).getUserById(anyLong());
+        verify(userMapper, never()).lockById(anyLong());
     }
 
     @Test
@@ -216,7 +216,7 @@ class ProductServiceTest {
 
         assertEquals("Stock cannot be less than 0", ex.getMessage());
 
-        verify(userMapper, never()).getUserById(anyLong());
+        verify(userMapper, never()).lockById(anyLong());
     }
 
     @Test
@@ -226,7 +226,7 @@ class ProductServiceTest {
         seller.setBalance(new BigDecimal("50.00"));
         seller.setSales(0);
 
-        when(userMapper.getUserById(1L)).thenReturn(seller);
+        when(userMapper.lockById(1L)).thenReturn(seller);
 
         ConflictException ex = assertThrows(
                 ConflictException.class,

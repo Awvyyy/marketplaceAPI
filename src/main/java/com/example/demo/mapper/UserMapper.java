@@ -23,7 +23,7 @@ SELECT id,
 """)
     List<User> findAll();
 
-    @Select("""
+    String BY_ID = """
 SELECT id,
        name,
        password_hash AS passwordHash,
@@ -33,8 +33,13 @@ SELECT id,
        sales
        FROM users
 WHERE id = #{id}
-""")
+""";
+
+    @Select(BY_ID)
     User getUserById(Long id);
+
+    @Select(BY_ID + " FOR NO KEY UPDATE")
+    User lockById(Long id);
 
     @Update("""
 UPDATE users

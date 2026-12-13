@@ -92,6 +92,7 @@ The [controllers](src/main/java/com/example/demo/controller) validate requests a
 
 With the disposable database running, use `sh gradlew check` or `.\gradlew.bat check`. [GitHub Actions](.github/workflows/ci.yml) runs the same checks against a fresh PostgreSQL 17 service.
 
+- [PostgreSQL transaction tests](src/test/java/com/example/demo/service/OrderTransactionTest.java) race two buyers for the last unit, spend one balance twice, complete the same order concurrently and force a failed insert. The service locks the order before a transition and the account before the product when changing balances and stock. Ordinary reads stay unlocked.
 - [Order tests](src/test/java/com/example/demo/service/OrderServiceTest.java) cover stock, balances, status transitions and deposit refunds.
 - [Product tests](src/test/java/com/example/demo/service/ProductServiceTest.java) cover the seller’s listing fee.
 - [User tests](src/test/java/com/example/demo/service/UserServiceTest.java) cover account operations.

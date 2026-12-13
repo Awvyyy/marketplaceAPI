@@ -25,7 +25,7 @@ public interface OrderMapper {
     """)
     List<Order> findAll();
 
-    @Select("""
+    String BY_ID = """
         SELECT id,
                buyer_id AS buyerId,
                seller_id AS sellerId,
@@ -38,8 +38,13 @@ public interface OrderMapper {
                updated_at AS updatedAt
         FROM orders
         WHERE id = #{id}
-    """)
+    """;
+
+    @Select(BY_ID)
     Order findById(Long id);
+
+    @Select(BY_ID + " FOR NO KEY UPDATE")
+    Order lockById(Long id);
 
     @Select("""
         SELECT id,

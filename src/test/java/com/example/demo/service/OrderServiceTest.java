@@ -58,8 +58,8 @@ class OrderServiceTest {
         savedOrder.setDestination("EE");
         savedOrder.setStatus("ORDERED");
 
-        when(userMapper.getUserById(1L)).thenReturn(buyer);
-        when(productMapper.findById(2L)).thenReturn(product);
+        when(userMapper.lockById(1L)).thenReturn(buyer);
+        when(productMapper.lockById(2L)).thenReturn(product);
         when(userMapper.updateBalance(eq(1L), any(BigDecimal.class))).thenReturn(1);
         when(productMapper.updateStock(2L, 3)).thenReturn(1);
         when(orderMapper.createOrder(any(Order.class))).thenAnswer(invocation -> {
@@ -84,7 +84,7 @@ class OrderServiceTest {
 
     @Test
     void createOrder_buyerNotFound() {
-        when(userMapper.getUserById(1L)).thenReturn(null);
+        when(userMapper.lockById(1L)).thenReturn(null);
 
         NotFoundException ex = assertThrows(
                 NotFoundException.class,
@@ -93,7 +93,7 @@ class OrderServiceTest {
 
         assertEquals("Buyer not found", ex.getMessage());
 
-        verify(productMapper, never()).findById(anyLong());
+        verify(productMapper, never()).lockById(anyLong());
         verify(orderMapper, never()).createOrder(any());
     }
 
@@ -103,8 +103,8 @@ class OrderServiceTest {
         buyer.setId(1L);
         buyer.setBalance(new BigDecimal("1000.00"));
 
-        when(userMapper.getUserById(1L)).thenReturn(buyer);
-        when(productMapper.findById(2L)).thenReturn(null);
+        when(userMapper.lockById(1L)).thenReturn(buyer);
+        when(productMapper.lockById(2L)).thenReturn(null);
 
         NotFoundException ex = assertThrows(
                 NotFoundException.class,
@@ -125,8 +125,8 @@ class OrderServiceTest {
 
         assertEquals("Amount must be greater than 0", ex.getMessage());
 
-        verify(userMapper, never()).getUserById(anyLong());
-        verify(productMapper, never()).findById(anyLong());
+        verify(userMapper, never()).lockById(anyLong());
+        verify(productMapper, never()).lockById(anyLong());
     }
 
     @Test
@@ -141,8 +141,8 @@ class OrderServiceTest {
         product.setPrice(new BigDecimal("100.00"));
         product.setStock(1);
 
-        when(userMapper.getUserById(1L)).thenReturn(buyer);
-        when(productMapper.findById(2L)).thenReturn(product);
+        when(userMapper.lockById(1L)).thenReturn(buyer);
+        when(productMapper.lockById(2L)).thenReturn(product);
 
         ConflictException ex = assertThrows(
                 ConflictException.class,
@@ -169,8 +169,8 @@ class OrderServiceTest {
         product.setPrice(new BigDecimal("100.00"));
         product.setStock(5);
 
-        when(userMapper.getUserById(1L)).thenReturn(buyer);
-        when(productMapper.findById(2L)).thenReturn(product);
+        when(userMapper.lockById(1L)).thenReturn(buyer);
+        when(productMapper.lockById(2L)).thenReturn(product);
 
         ConflictException ex = assertThrows(
                 ConflictException.class,
@@ -197,8 +197,8 @@ class OrderServiceTest {
         product.setPrice(new BigDecimal("100.00"));
         product.setStock(5);
 
-        when(userMapper.getUserById(1L)).thenReturn(buyer);
-        when(productMapper.findById(2L)).thenReturn(product);
+        when(userMapper.lockById(1L)).thenReturn(buyer);
+        when(productMapper.lockById(2L)).thenReturn(product);
 
         ConflictException ex = assertThrows(
                 ConflictException.class,
@@ -225,7 +225,8 @@ class OrderServiceTest {
         updatedOrder.setSellerId(3L);
         updatedOrder.setStatus("SHIPPED");
 
-        when(orderMapper.findById(1L)).thenReturn(existingOrder, updatedOrder);
+        when(orderMapper.lockById(1L)).thenReturn(existingOrder);
+        when(orderMapper.findById(1L)).thenReturn(updatedOrder);
         when(orderMapper.updateStatus(1L, "SHIPPED")).thenReturn(1);
 
         Order result = orderService.updateStatus(1L, "SHIPPED");
@@ -244,7 +245,7 @@ class OrderServiceTest {
         existingOrder.setId(1L);
         existingOrder.setStatus("ORDERED");
 
-        when(orderMapper.findById(1L)).thenReturn(existingOrder);
+        when(orderMapper.lockById(1L)).thenReturn(existingOrder);
 
         BadRequestException ex = assertThrows(
                 BadRequestException.class,
@@ -258,7 +259,7 @@ class OrderServiceTest {
 
     @Test
     void updateStatus_orderNotFound() {
-        when(orderMapper.findById(1L)).thenReturn(null);
+        when(orderMapper.lockById(1L)).thenReturn(null);
 
         NotFoundException ex = assertThrows(
                 NotFoundException.class,
@@ -296,14 +297,15 @@ class OrderServiceTest {
         completedOrder.setOrderPrice(new BigDecimal("250.00"));
         completedOrder.setStatus("COMPLETED");
 
-        when(orderMapper.findById(1L)).thenReturn(existingOrder, completedOrder);
+        when(orderMapper.lockById(1L)).thenReturn(existingOrder);
+        when(orderMapper.findById(1L)).thenReturn(completedOrder);
         when(orderMapper.updateStatus(1L, "COMPLETED")).thenReturn(1);
-        when(userMapper.getUserById(3L)).thenReturn(seller);
+        when(userMapper.lockById(3L)).thenReturn(seller);
 
         when(userMapper.updateBalance(3L, new BigDecimal("350.00"))).thenReturn(1);
         when(userMapper.updateSales(3L, 3)).thenReturn(1);
 
-        when(productMapper.findById(5L)).thenReturn(product);
+        when(productMapper.lockById(5L)).thenReturn(product);
         when(userMapper.updateBalance(3L, new BigDecimal("400.00"))).thenReturn(1);
         when(productMapper.markCreationFeeRefunded(5L)).thenReturn(1);
 
@@ -315,7 +317,7 @@ class OrderServiceTest {
         verify(orderMapper).updateStatus(1L, "COMPLETED");
         verify(userMapper).updateBalance(3L, new BigDecimal("350.00"));
         verify(userMapper).updateSales(3L, 3);
-        verify(productMapper).findById(5L);
+        verify(productMapper).lockById(5L);
         verify(userMapper).updateBalance(3L, new BigDecimal("400.00"));
         verify(productMapper).markCreationFeeRefunded(5L);
     }
@@ -346,12 +348,13 @@ class OrderServiceTest {
         completedOrder.setOrderPrice(new BigDecimal("250.00"));
         completedOrder.setStatus("COMPLETED");
 
-        when(orderMapper.findById(1L)).thenReturn(existingOrder, completedOrder);
+        when(orderMapper.lockById(1L)).thenReturn(existingOrder);
+        when(orderMapper.findById(1L)).thenReturn(completedOrder);
         when(orderMapper.updateStatus(1L, "COMPLETED")).thenReturn(1);
-        when(userMapper.getUserById(3L)).thenReturn(seller);
+        when(userMapper.lockById(3L)).thenReturn(seller);
         when(userMapper.updateBalance(3L, new BigDecimal("350.00"))).thenReturn(1);
         when(userMapper.updateSales(3L, 3)).thenReturn(1);
-        when(productMapper.findById(5L)).thenReturn(product);
+        when(productMapper.lockById(5L)).thenReturn(product);
 
         Order result = orderService.updateStatus(1L, "COMPLETED");
 
@@ -361,7 +364,7 @@ class OrderServiceTest {
         verify(orderMapper).updateStatus(1L, "COMPLETED");
         verify(userMapper).updateBalance(3L, new BigDecimal("350.00"));
         verify(userMapper).updateSales(3L, 3);
-        verify(productMapper).findById(5L);
+        verify(productMapper).lockById(5L);
         verify(productMapper, never()).markCreationFeeRefunded(anyLong());
     }
 }

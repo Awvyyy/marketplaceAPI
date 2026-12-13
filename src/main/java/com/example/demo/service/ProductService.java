@@ -58,7 +58,7 @@ public class ProductService {
             throw new BadRequestException("Stock cannot be less than 0");
         }
 
-        User user = userMapper.getUserById(sellerId);
+        User user = userMapper.lockById(sellerId);
         if (user == null) {
             throw new NotFoundException("User not found");
         }
